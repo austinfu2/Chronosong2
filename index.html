@@ -763,6 +763,65 @@
   }
 
   .btn-home:hover { border-color: var(--text-dim); color: var(--text); }
+
+  /* Tap to start overlay */
+  .tap-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(10,10,10,0.92);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    z-index: 500;
+    cursor: pointer;
+    animation: fadeIn 0.2s ease-out;
+  }
+
+  .tap-overlay.hidden { display: none; }
+
+  .tap-vinyl {
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    background: radial-gradient(circle at center,
+      #1a1a1a 0%, #1a1a1a 20%,
+      #0d0d0d 21%, #111 100%
+    );
+    position: relative;
+    box-shadow: 0 0 40px rgba(201,168,76,0.2);
+    animation: spin 4s linear infinite, tapPulse 1.5s ease-in-out infinite;
+  }
+
+  .tap-vinyl::after {
+    content: '';
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    background: var(--gold);
+  }
+
+  @keyframes tapPulse {
+    0%, 100% { box-shadow: 0 0 20px rgba(201,168,76,0.2); }
+    50% { box-shadow: 0 0 50px rgba(201,168,76,0.5); }
+  }
+
+  .tap-label {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 28px;
+    letter-spacing: 4px;
+    color: var(--gold);
+  }
+
+  .tap-sub {
+    font-size: 12px;
+    color: var(--text-dim);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
 </style>
 </head>
 <body>
@@ -881,6 +940,13 @@
 
 </main>
 
+<!-- Tap to start overlay -->
+<div class="tap-overlay hidden" id="tap-overlay" onclick="handleTapToStart()">
+  <div class="tap-vinyl"></div>
+  <div class="tap-label">TAP TO LISTEN</div>
+  <div class="tap-sub">Round <span id="tap-round-num">1</span> of 10</div>
+</div>
+
 <!-- Hidden YouTube player -->
 <div id="yt-player"></div>
 
@@ -919,7 +985,30 @@ function loadYTAPI() {
   document.head.appendChild(tag);
 }
 
-let pendingAutoplay = false;
+let userHasInteracted = false;
+
+function showTapOverlay() {
+  document.getElementById('tap-round-num').textContent = currentRound + 1;
+  document.getElementById('tap-overlay').classList.remove('hidden');
+}
+
+function hideTapOverlay() {
+  document.getElementById('tap-overlay').classList.add('hidden');
+}
+
+function handleTapToStart() {
+  hideTapOverlay();
+  userHasInteracted = true;
+  const song = currentSongs[currentRound];
+  if (playerReady) {
+    player.loadVideoById({ videoId: song.youtube_id, startSeconds: song.start_time });
+    player.playVideo();
+    setPlayingState(true);
+    startTimer();
+  } else {
+    pendingAutoplay = true;
+  }
+}
 
 function onYouTubeIframeAPIReady() {
   player = new YT.Player('yt-player', {
@@ -988,6 +1077,8 @@ document.addEventListener('click', e => {
 function goHome() {
   stopTimer();
   if (player && playerReady) player.stopVideo();
+  hideTapOverlay();
+  userHasInteracted = false;
   showScreen('home');
   document.getElementById('home-vinyl').classList.remove('playing');
 }
@@ -1038,8 +1129,10 @@ function loadRound() {
   resetTimer();
   setPlayingState(false);
 
-  // Autoplay
-  if (playerReady) {
+  // Play logic — tap overlay for first round, autoplay after user has interacted
+  if (!userHasInteracted) {
+    showTapOverlay();
+  } else if (playerReady) {
     player.loadVideoById({ videoId: song.youtube_id, startSeconds: song.start_time });
     player.playVideo();
     setPlayingState(true);
